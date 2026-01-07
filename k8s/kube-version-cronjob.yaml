@@ -1,0 +1,103 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kube-version-check
+  namespace: kube-versions
+spec:
+  schedule: "0 9 * * *"  # Run daily at 9 AM
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: kube-versions
+            component: version-scan
+        spec:
+          serviceAccountName: kube-versions-sa
+          restartPolicy: Never
+          containers:
+          # Version scanner container
+          - name: version-scanner
+            image: kube-version-manager:latest
+            command: ["/bin/sh", "-c"]
+            args:
+              - |
+                python -c "
+                import json
+                import sys
+                import os
+                sys.path.insert(0, '/app')
+                from version_scanner import VersionScanner
+                
+                scanner = VersionScanner()
+                results = scanner.scan_cluster()
+                
+                # Save results
+                output_dir = '/tmp/version-scan-results'
+                os.makedirs(output_dir, exist_ok=True)
+                output_file = os.path.join(output_dir, 'results.json')
+                with open(output_file, 'w') as f:
+                    json.dump(results, f, indent=2)
+                print(f'Version scan complete. Results written to {output_file}')
+                "
+            volumeMounts:
+            - name: version-scan-results
+              mountPath: /tmp/version-scan-results
+            env:
+            - name: PYTHONPATH
+              value: "/app"
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop:
+                - ALL
+            resources:
+              requests:
+                memory: "256Mi"
+                cpu: "200m"
+              limits:
+                memory: "512Mi"
+                cpu: "500m"
+          
+          # Slack notification sidecar container
+          - name: slack-notifier
+            image: kube-version-manager:latest
+            env:
+            - name: SLACK_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: slack-credentials
+                  key: slack-bot-token
+            - name: SLACK_CHANNEL
+              value: "#kube-versions"
+            - name: VERSION_SCAN_OUTPUT_DIR
+              value: "/tmp/version-scan-results"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: slack-credentials
+                  key: openai-api-key
+                  optional: true
+            volumeMounts:
+            - name: version-scan-results
+              mountPath: /tmp/version-scan-results
+            resources:
+              requests:
+                memory: "128Mi"
+                cpu: "100m"
+              limits:
+                memory: "256Mi"
+                cpu: "200m"
+          
+          volumes:
+          - name: version-scan-results
+            emptyDir: {}
+          
+          nodeSelector:
+            kubernetes.io/os: linux
+

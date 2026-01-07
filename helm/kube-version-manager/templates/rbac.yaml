@@ -1,0 +1,46 @@
+{{- if .Values.rbac.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "kube-version-manager.serviceAccountName" . }}
+  namespace: {{ include "kube-version-manager.namespace" . }}
+  labels:
+    {{- include "kube-version-manager.labels" . | nindent 4 }}
+  {{- with .Values.rbac.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "kube-version-manager.clusterRoleName" . }}
+  labels:
+    {{- include "kube-version-manager.labels" . | nindent 4 }}
+rules:
+- apiGroups: [""]
+  resources: ["nodes", "pods", "services", "endpoints"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["pods/exec"]
+  verbs: ["create"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets", "daemonsets"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "kube-version-manager.clusterRoleBindingName" . }}
+  labels:
+    {{- include "kube-version-manager.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "kube-version-manager.clusterRoleName" . }}
+subjects:
+- kind: ServiceAccount
+  name: {{ include "kube-version-manager.serviceAccountName" . }}
+  namespace: {{ include "kube-version-manager.namespace" . }}
+{{- end }}
+

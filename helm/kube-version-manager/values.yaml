@@ -1,0 +1,182 @@
+# Default values for kube-version-manager
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# Global configuration
+global:
+  # Image registry for all images
+  imageRegistry: ""
+  # Image pull policy
+  imagePullPolicy: IfNotPresent
+
+# Namespace configuration
+namespace:
+  # Name of the namespace (created by Makefile/kubectl)
+  name: kube-versions
+
+# Version scanner configuration
+versionscanner:
+  # Resource limits and requests
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "200m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+  
+  # Security context
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false  # Need write access for temp files
+    capabilities:
+      drop:
+      - ALL
+
+# Slack notifier configuration
+image:
+  # Slack notifier image configuration
+  # For local minikube: kube-version-manager
+  # For Docker Hub: your-username/kube-version-manager
+  repository: kube-version-manager
+  tag: latest
+  pullPolicy: Never  # Use Never for local minikube, Always for Docker Hub
+
+slack:
+  
+  # Slack configuration
+  channel: "#kube-versions"
+  outputDir: "/tmp/version-scan-results"
+  maxWaitTime: 300
+  
+  # Resource limits and requests
+  resources:
+    requests:
+      memory: "128Mi"
+      cpu: "100m"
+    limits:
+      memory: "256Mi"
+      cpu: "200m"
+  
+  # Slack bot token
+  # Can be provided as:
+  # 1. A string: --set slack.token="xoxb-your-token" (creates secret automatically)
+  # 2. Leave empty to use existing secret named 'slack-credentials'
+  token: ""  # Set via --set slack.token="xoxb-..." or leave empty to use existing secret
+
+# OpenAI configuration (optional)
+openai:
+  # OpenAI API key for AI-powered version analysis
+  # Can be provided as:
+  # 1. A string: --set openai.apiKey="sk-your-key" (creates secret automatically)
+  # 2. Leave empty to disable AI analysis (system works fine without it)
+  # 3. Use existing secret: --set openai.apiKey="" (relies on existing slack-credentials secret)
+  apiKey: ""  # Set via --set openai.apiKey="sk-..." or leave empty to disable AI analysis
+  
+  # Enable/disable AI analysis
+  enabled: true  # Set to false to completely disable AI features
+
+# Job configuration
+job:
+  # Job name
+  name: kube-version-check
+  
+  # Job labels
+  labels: {}
+  
+  # Job annotations
+  annotations: {}
+  
+  # Restart policy
+  restartPolicy: Never
+  
+  # TTL for completed jobs (in seconds)
+  ttlSecondsAfterFinished: 3600
+
+# CronJob configuration
+cronjob:
+  # Enable CronJob (set to true for scheduled scans)
+  enabled: false
+  
+  # Cron schedule (default: daily at 9 AM GMT)
+  # Format: "minute hour day month weekday"
+  # Examples:
+  #   "0 9 * * *"     - Daily at 9 AM
+  #   "0 */6 * * *"   - Every 6 hours
+  #   "0 9 * * 1"     - Every Monday at 9 AM
+  #   "0 0 * * 0"     - Every Sunday at midnight
+  schedule: "0 9 * * *"
+  
+  # Number of successful jobs to keep
+  successfulJobsHistoryLimit: 3
+  
+  # Number of failed jobs to keep
+  failedJobsHistoryLimit: 3
+  
+  # Suspend cron job (useful for temporarily disabling)
+  suspend: false
+  
+  # Additional labels for cron jobs
+  labels: {}
+  
+  # Additional annotations for cron jobs
+  annotations: {}
+
+# RBAC configuration
+rbac:
+  # Create RBAC resources
+  create: true
+  
+  # Service account name
+  serviceAccount:
+    name: kube-versions-sa
+    # Annotations for the service account
+    annotations: {}
+  
+  # Cluster role name
+  clusterRole:
+    name: kube-versions-role
+  
+  # Cluster role binding name
+  clusterRoleBinding:
+    name: kube-versions-binding
+
+# Node selection
+nodeSelector: {}
+
+# Tolerations
+tolerations: []
+
+# Affinity rules
+affinity: {}
+
+# Volume configuration
+volumes:
+  # Shared volume for version scan results
+  shared:
+    name: version-scan-results
+    type: emptyDir
+
+# Monitoring and logging
+monitoring:
+  # Enable health checks
+  healthCheck:
+    enabled: true
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 3
+  
+  # Log level
+  logLevel: INFO
+
+# Development and testing
+dev:
+  # Enable debug mode
+  debug: false
+  
+  # Test mode (sends test messages instead of real scan)
+  testMode: false
+
